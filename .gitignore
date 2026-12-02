@@ -1,0 +1,27 @@
+# Java / Maven (Backend)
+target/
+*.jar
+*.war
+*.log
+.mvn/timing.properties
+
+# Node / React / Vite (Frontend)
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Environment & Secret Files (Sabse Zaroori)
+.env
+.env.*
+!.env.example
+application-local.properties
+
+# IntelliJ IDEA & VS Code
+.idea/
+*.iml
+.vscode/
+
+# OS generated files
+.DS_Store
+Thumbs.db

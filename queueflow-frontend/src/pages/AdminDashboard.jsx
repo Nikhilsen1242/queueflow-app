@@ -1,0 +1,275 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Building2, CalendarCheck, CheckCircle2, ShieldAlert, Users } from 'lucide-react';
+import adminService from '../services/adminService';
+import { extractErrorMessage } from '../services/api';
+import { useToast } from '../context/ToastContext';
+import LoadingSpinner from '../components/LoadingSpinner';
+import Alert from '../components/Alert';
+import StatusBadge from '../components/StatusBadge';
+
+export default function AdminDashboard() {
+  const { showToast } = useToast();
+  const [stats, setStats] = useState(null);
+  const [providers, setProviders] = useState([]);
+  const [filter, setFilter] = useState('ALL');
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState(null);
+  const [error, setError] = useState('');
+
+  const loadAdminData = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [statsData, providerList] = await Promise.all([
+        adminService.getStats(),
+        adminService.getProviders(),
+      ]);
+      setStats(statsData);
+      setProviders(providerList);
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to load admin console data.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAdminData();
+  }, [loadAdminData]);
+
+  const handleApproval = async (centreId, approved) => {
+    setBusyId(centreId);
+    setError('');
+    try {
+      const updated = await adminService.approveProvider(centreId, approved);
+      setProviders((prev) =>
+        prev.map((p) => (p.serviceCentreId === centreId ? updated : p))
+      );
+      const freshStats = await adminService.getStats();
+      setStats(freshStats);
+      showToast(
+        approved
+          ? `Approved '${updated.centreName}'`
+          : `Revoked approval for '${updated.centreName}'`,
+        approved ? 'success' : 'info'
+      );
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to update approval status.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleActive = async (centreId, active) => {
+    setBusyId(centreId);
+    setError('');
+    try {
+      const updated = await adminService.toggleActive(centreId, active);
+      setProviders((prev) =>
+        prev.map((p) => (p.serviceCentreId === centreId ? updated : p))
+      );
+      const freshStats = await adminService.getStats();
+      setStats(freshStats);
+      showToast(
+        active
+          ? `Activated '${updated.centreName}'`
+          : `Deactivated '${updated.centreName}'`,
+        'info'
+      );
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to update active status.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  if (loading) {
+    return <LoadingSpinner fullScreen label="Loading admin console..." />;
+  }
+
+  const filteredProviders = providers.filter((p) => {
+    if (filter === 'PENDING') return !p.approved;
+    if (filter === 'APPROVED') return p.approved && p.active;
+    if (filter === 'INACTIVE') return !p.active;
+    return true;
+  });
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-slate-900">Admin Governance Console</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Review, approve, and monitor registered clinics &amp; service centres
+        </p>
+      </div>
+
+      <Alert type="error" message={error} onClose={() => setError('')} className="mb-6" />
+
+      {/* Stats Grid */}
+      {stats && (
+        <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-500">
+              <span>Registered Users</span>
+              <Users className="h-4 w-4 text-blue-600" />
+            </div>
+            <p className="mt-2 text-3xl font-extrabold text-slate-900">
+              {stats.totalCustomers + stats.totalProviders}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              {stats.totalCustomers} customers · {stats.totalProviders} providers
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-500">
+              <span>Active Centres</span>
+              <Building2 className="h-4 w-4 text-emerald-600" />
+            </div>
+            <p className="mt-2 text-3xl font-extrabold text-slate-900">
+              {stats.approvedActiveCentres}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Out of {stats.totalServiceCentres} registered centres
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-500">
+              <span>Pending Approval</span>
+              <ShieldAlert className="h-4 w-4 text-amber-600" />
+            </div>
+            <p className="mt-2 text-3xl font-extrabold text-amber-600">
+              {stats.pendingApprovalCentres}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">Awaiting verification</p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-500">
+              <span>Appointments</span>
+              <CalendarCheck className="h-4 w-4 text-indigo-600" />
+            </div>
+            <p className="mt-2 text-3xl font-extrabold text-slate-900">
+              {stats.totalAppointments}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              {stats.todayAppointments} today · {stats.completedAppointments} completed
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Providers Table */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <h2 className="text-lg font-bold text-slate-900">Service Centres &amp; Providers</h2>
+          <div className="flex flex-wrap gap-2">
+            {['ALL', 'PENDING', 'APPROVED', 'INACTIVE'].map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setFilter(f)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  filter === f
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {filteredProviders.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
+            No service centres match this filter.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="py-3 pr-4">Service Centre</th>
+                  <th className="py-3 pr-4">Owner</th>
+                  <th className="py-3 pr-4">Location &amp; Hours</th>
+                  <th className="py-3 pr-4">Status</th>
+                  <th className="py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredProviders.map((p) => (
+                  <tr key={p.serviceCentreId}>
+                    <td className="py-3.5 pr-4">
+                      <p className="font-bold text-slate-900">{p.centreName}</p>
+                      <p className="text-xs font-medium text-blue-600">{p.category}</p>
+                    </td>
+                    <td className="py-3.5 pr-4">
+                      <p className="font-medium text-slate-800">{p.ownerName}</p>
+                      <p className="text-xs text-slate-500">{p.ownerEmail}</p>
+                    </td>
+                    <td className="py-3.5 pr-4 text-xs text-slate-600">
+                      <p>
+                        {p.address}, {p.city}
+                      </p>
+                      <p className="text-slate-400">
+                        {p.openTime?.slice(0, 5)} – {p.closeTime?.slice(0, 5)} ({p.avgServiceMinutes}m/token)
+                      </p>
+                    </td>
+                    <td className="py-3.5 pr-4">
+                      <div className="flex flex-wrap gap-1.5">
+                        <StatusBadge
+                          status={p.approved ? 'APPROVED' : 'PENDING'}
+                          label={p.approved ? 'Approved' : 'Pending'}
+                        />
+                        {!p.active && <StatusBadge status="INACTIVE" label="Inactive" />}
+                      </div>
+                    </td>
+                    <td className="py-3.5 text-right">
+                      <div className="inline-flex flex-wrap justify-end gap-2">
+                        {!p.approved ? (
+                          <button
+                            type="button"
+                            disabled={busyId === p.serviceCentreId}
+                            onClick={() => handleApproval(p.serviceCentreId, true)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Approve
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busyId === p.serviceCentreId}
+                            onClick={() => handleApproval(p.serviceCentreId, false)}
+                            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                          >
+                            Revoke
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={busyId === p.serviceCentreId}
+                          onClick={() => handleToggleActive(p.serviceCentreId, !p.active)}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${
+                            p.active
+                              ? 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                              : 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                          }`}
+                        >
+                          {p.active ? 'Deactivate' : 'Activate'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
