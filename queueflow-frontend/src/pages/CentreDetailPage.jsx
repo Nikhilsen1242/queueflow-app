@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Calendar, Clock, MapPin, Phone, Radio, Users } from 'lucide-react';
+import { ArrowLeft, Clock, MapPin, Phone, Radio, Users } from 'lucide-react';
 import centreService from '../services/centreService';
 import appointmentService from '../services/appointmentService';
 import { extractErrorMessage } from '../services/api';
+import { formatAddress, formatTimeRange } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useQueueWebSocket } from '../hooks/useQueueWebSocket';
@@ -149,9 +150,7 @@ export default function CentreDetailPage() {
             <div className="mt-5 space-y-2.5 border-t border-slate-100 pt-4 text-sm text-slate-600">
               <div className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-                <span>
-                  {centre.address}, {centre.city}
-                </span>
+                <span>{formatAddress(centre.address, centre.city)}</span>
               </div>
               {centre.contactPhone && (
                 <div className="flex items-center gap-2.5">
@@ -162,7 +161,7 @@ export default function CentreDetailPage() {
               <div className="flex items-center gap-2.5">
                 <Clock className="h-4 w-4 shrink-0 text-slate-400" />
                 <span>
-                  {centre.openTime?.slice(0, 5)} – {centre.closeTime?.slice(0, 5)} (~{centre.avgServiceMinutes} min/token)
+                  {formatTimeRange(centre.openTime, centre.closeTime)} (~{centre.avgServiceMinutes} min/token)
                 </span>
               </div>
             </div>
@@ -171,9 +170,15 @@ export default function CentreDetailPage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-slate-900">Today&apos;s Live Queue</h2>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                <Radio className="h-3 w-3 animate-pulse" />
-                {connectionState === 'LIVE' ? 'LIVE' : connectionState}
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  connectionState === 'LIVE'
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                <Radio className={`h-3 w-3 ${connectionState === 'LIVE' ? 'animate-pulse' : ''}`} />
+                {connectionState === 'LIVE' ? 'Live' : 'Connecting'}
               </span>
             </div>
 
@@ -209,16 +214,13 @@ export default function CentreDetailPage() {
               <h2 className="text-lg font-bold text-slate-900">Select an Appointment Slot</h2>
               <p className="text-sm text-slate-500">Instant token assignment with double-booking protection</p>
             </div>
-            <div className="flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-slate-400" />
-              <input
-                type="date"
-                min={todayIso()}
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-              />
-            </div>
+            <input
+              type="date"
+              min={todayIso()}
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+            />
           </div>
 
           {slotsLoading ? (
@@ -248,7 +250,7 @@ export default function CentreDetailPage() {
                     }`}
                   >
                     <span className="text-sm font-bold text-slate-900">
-                      {slot.startTime?.slice(0, 5)} – {slot.endTime?.slice(0, 5)}
+                      {formatTimeRange(slot.startTime, slot.endTime)}
                     </span>
                     <div className="mt-2 flex w-full items-center justify-between gap-1">
                       <StatusBadge status={slot.status} />

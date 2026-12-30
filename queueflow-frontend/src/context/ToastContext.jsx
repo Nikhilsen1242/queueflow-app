@@ -13,6 +13,13 @@ export function ToastProvider({ children }) {
     (message, type = 'info', durationMs = 4500) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       setToasts((prev) => [...prev, { id, message, type }]);
+      if (typeof window !== 'undefined' && message) {
+        window.dispatchEvent(
+          new CustomEvent('queueflow:notification', {
+            detail: { id, message, type, createdAt: new Date().toISOString() },
+          })
+        );
+      }
       if (durationMs > 0) {
         setTimeout(() => dismissToast(id), durationMs);
       }

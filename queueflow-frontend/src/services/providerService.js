@@ -39,6 +39,12 @@ const providerService = {
     return data;
   },
 
+  async checkInToken(code, date) {
+    const params = date ? { date } : {};
+    const { data } = await api.post('/provider/queue/check-in', { code }, { params });
+    return data;
+  },
+
   async markCompleted(appointmentId) {
     const { data } = await api.patch(`/provider/appointments/${appointmentId}/complete`);
     return data;

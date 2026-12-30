@@ -24,6 +24,23 @@ const adminService = {
     });
     return data;
   },
+
+  async getUsers() {
+    const { data } = await api.get('/admin/users');
+    return data;
+  },
+
+  async toggleUserActive(userId, active) {
+    const { data } = await api.patch(`/admin/users/${userId}/active`, null, {
+      params: { active },
+    });
+    return data;
+  },
+
+  async getAppointments() {
+    const { data } = await api.get('/admin/appointments');
+    return data;
+  },
 };
 
 export default adminService;

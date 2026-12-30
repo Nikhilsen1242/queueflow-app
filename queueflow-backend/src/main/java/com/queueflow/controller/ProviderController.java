@@ -1,6 +1,7 @@
 package com.queueflow.controller;
 
 import com.queueflow.dto.appointment.AppointmentResponse;
+import com.queueflow.dto.appointment.CheckInRequest;
 import com.queueflow.dto.appointment.QueueOverviewResponse;
 import com.queueflow.dto.centre.GenerateSlotsRequest;
 import com.queueflow.dto.centre.ServiceCentreRequest;
@@ -93,6 +94,16 @@ public class ProviderController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
     ) {
         return ResponseEntity.ok(appointmentService.callNextToken(principal.getId(), date));
+    }
+
+    @PostMapping("/queue/check-in")
+    @Operation(summary = "Verify a customer's QR code or token number and mark the appointment as SERVING")
+    public ResponseEntity<AppointmentResponse> checkInToken(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody CheckInRequest request,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+    ) {
+        return ResponseEntity.ok(appointmentService.checkInAppointment(principal.getId(), request.getCode(), date));
     }
 
     @PatchMapping("/appointments/{appointmentId}/complete")

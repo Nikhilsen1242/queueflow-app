@@ -4,6 +4,7 @@ import { ArrowLeft, BellRing, Clock, Radio, Ticket, Users } from 'lucide-react';
 import appointmentService from '../services/appointmentService';
 import centreService from '../services/centreService';
 import { extractErrorMessage } from '../services/api';
+import { formatTimeRange } from '../utils/formatters';
 import { useQueueWebSocket } from '../hooks/useQueueWebSocket';
 import { useToast } from '../context/ToastContext';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -130,7 +131,7 @@ export default function LiveQueueTrackerPage() {
           }`}
         >
           <Radio className={`h-3.5 w-3.5 ${connectionState === 'LIVE' ? 'animate-pulse' : ''}`} />
-          WebSocket: {connectionState}
+          {connectionState === 'LIVE' ? 'Live' : 'Connecting'}
         </span>
       </div>
 
@@ -176,7 +177,7 @@ export default function LiveQueueTrackerPage() {
               </div>
               <p className="mt-2 text-5xl font-black tracking-tight text-slate-900">#{myToken}</p>
               <p className="mt-2 text-xs text-slate-500">
-                Slot: {appointment.slotStartTime?.slice(0, 5)} – {appointment.slotEndTime?.slice(0, 5)}
+                Slot: {formatTimeRange(appointment.slotStartTime, appointment.slotEndTime)}
               </p>
             </div>
           )}

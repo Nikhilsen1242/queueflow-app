@@ -2,12 +2,16 @@ package com.queueflow.controller;
 
 import com.queueflow.dto.admin.AdminStatsResponse;
 import com.queueflow.dto.admin.ProviderAdminResponse;
+import com.queueflow.dto.admin.UserAdminResponse;
+import com.queueflow.dto.appointment.AppointmentResponse;
+import com.queueflow.security.UserPrincipal;
 import com.queueflow.service.AdminService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -49,5 +53,27 @@ public class AdminController {
             @RequestParam boolean active
     ) {
         return ResponseEntity.ok(adminService.updateActiveStatus(centreId, active));
+    }
+
+    @GetMapping("/users")
+    @Operation(summary = "List all CUSTOMER and PROVIDER accounts (including soft-deleted)")
+    public ResponseEntity<List<UserAdminResponse>> getUsers() {
+        return ResponseEntity.ok(adminService.getAllUsers());
+    }
+
+    @PatchMapping("/users/{userId}/active")
+    @Operation(summary = "Soft delete (active=false) or restore (active=true) a user account")
+    public ResponseEntity<UserAdminResponse> toggleUserActive(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long userId,
+            @RequestParam boolean active
+    ) {
+        return ResponseEntity.ok(adminService.updateUserActiveStatus(userId, active, principal.getId()));
+    }
+
+    @GetMapping("/appointments")
+    @Operation(summary = "List all platform appointments")
+    public ResponseEntity<List<AppointmentResponse>> getAppointments() {
+        return ResponseEntity.ok(adminService.getAllAppointments());
     }
 }

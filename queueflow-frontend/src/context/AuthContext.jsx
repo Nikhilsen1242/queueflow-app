@@ -89,6 +89,11 @@ export function AuthProvider({ children }) {
     clearSession();
   }, [clearSession]);
 
+  const updateUser = useCallback((nextUser) => {
+    setUser(nextUser);
+    localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -99,6 +104,7 @@ export function AuthProvider({ children }) {
         login,
         register,
         logout,
+        updateUser,
       }}
     >
       {children}

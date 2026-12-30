@@ -1,8 +1,10 @@
 package com.queueflow.service;
 
 import com.queueflow.dto.auth.AuthResponse;
+import com.queueflow.dto.auth.ChangePasswordRequest;
 import com.queueflow.dto.auth.LoginRequest;
 import com.queueflow.dto.auth.RegisterRequest;
+import com.queueflow.dto.auth.UpdateProfileRequest;
 import com.queueflow.dto.auth.UserSummaryDto;
 import com.queueflow.entity.Role;
 import com.queueflow.entity.User;
@@ -92,6 +94,33 @@ public class AuthService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found."));
         return toUserSummary(user);
+    }
+
+    @Transactional
+    public UserSummaryDto updateProfile(Long userId, UpdateProfileRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found."));
+        user.setFullName(request.getFullName().trim());
+        String phone = request.getPhone() != null ? request.getPhone().trim() : null;
+        user.setPhone(phone != null && !phone.isEmpty() ? phone : null);
+        User saved = userRepository.save(user);
+        log.info("[QueueFlow Auth] Profile updated for user #{}", saved.getId());
+        return toUserSummary(saved);
+    }
+
+    @Transactional
+    public void changePassword(Long userId, ChangePasswordRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found."));
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
+            throw new BadRequestException("Current password is incorrect.");
+        }
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
+            throw new BadRequestException("New password must be different from your current password.");
+        }
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+        log.info("[QueueFlow Auth] Password changed for user #{}", user.getId());
     }
 
     public UserSummaryDto toUserSummary(User user) {

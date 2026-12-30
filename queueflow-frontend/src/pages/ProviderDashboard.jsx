@@ -1,17 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Building2,
   CalendarClock,
+  Camera,
   CheckCircle2,
   ListChecks,
   Play,
+  QrCode,
   Radio,
   UserX,
+  X,
   XCircle,
 } from 'lucide-react';
+import jsQR from 'jsqr';
 import providerService from '../services/providerService';
 import centreService from '../services/centreService';
 import { extractErrorMessage } from '../services/api';
+import { formatTimeRange } from '../utils/formatters';
 import { useToast } from '../context/ToastContext';
 import { useQueueWebSocket } from '../hooks/useQueueWebSocket';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -65,6 +70,12 @@ export default function ProviderDashboard() {
   const [queueOverview, setQueueOverview] = useState(null);
   const [callingNext, setCallingNext] = useState(false);
   const [actionId, setActionId] = useState(null);
+  const [checkInCode, setCheckInCode] = useState('');
+  const [checkingIn, setCheckingIn] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerError, setScannerError] = useState('');
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
 
   const fetchQueueAndOverview = useCallback(async (centreId, dateStr) => {
     const [items, overview] = await Promise.all([
@@ -222,6 +233,105 @@ export default function ProviderDashboard() {
     }
   };
 
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+  }, []);
+
+  const submitCheckIn = useCallback(
+    async (rawCode) => {
+      const code = (rawCode ?? checkInCode).trim();
+      if (!centre || !code) return;
+      setCheckingIn(true);
+      setError('');
+      try {
+        const updated = await providerService.checkInToken(code, queueDate);
+        setCheckInCode('');
+        await fetchQueueAndOverview(centre.id, queueDate);
+        showToast(
+          `Verified Token #${updated.tokenNumber} (${updated.customerName}) — Now SERVING`,
+          'success'
+        );
+      } catch (err) {
+        setError(extractErrorMessage(err, 'Unable to verify or check in token.'));
+      } finally {
+        setCheckingIn(false);
+      }
+    },
+    [centre, checkInCode, fetchQueueAndOverview, queueDate, showToast]
+  );
+
+  useEffect(() => {
+    if (!scannerOpen) {
+      stopCamera();
+      return undefined;
+    }
+
+    let cancelled = false;
+    let rafId = null;
+
+    async function startScanner() {
+      setScannerError('');
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setScannerError('Camera access is unavailable. Please enter the code manually.');
+        return;
+      }
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
+
+        const scanFrame = () => {
+          if (cancelled || !videoRef.current) return;
+          const video = videoRef.current;
+          if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0 && ctx) {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const decoded = jsQR(imageData.data, imageData.width, imageData.height, {
+              inversionAttempts: 'dontInvert',
+            });
+            if (decoded?.data) {
+              const value = decoded.data.trim();
+              setScannerOpen(false);
+              stopCamera();
+              setCheckInCode(value);
+              submitCheckIn(value);
+              return;
+            }
+          }
+          rafId = requestAnimationFrame(scanFrame);
+        };
+        rafId = requestAnimationFrame(scanFrame);
+      } catch {
+        setScannerError('Could not access the camera. Please check browser permissions or enter the code manually.');
+      }
+    }
+
+    startScanner();
+
+    return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      stopCamera();
+    };
+  }, [scannerOpen, stopCamera, submitCheckIn]);
+
   if (loading) {
     return <LoadingSpinner fullScreen label="Loading provider console..." />;
   }
@@ -259,7 +369,7 @@ export default function ProviderDashboard() {
             }`}
           >
             <Radio className={`h-3.5 w-3.5 ${connectionState === 'LIVE' ? 'animate-pulse' : ''}`} />
-            Live Sync: {connectionState}
+            {connectionState === 'LIVE' ? 'Live' : 'Connecting'}
           </span>
         )}
       </div>
@@ -366,14 +476,53 @@ export default function ProviderDashboard() {
 
               <button
                 type="button"
-                disabled={callingNext}
+                disabled={callingNext || !centre.approved || (queueOverview?.waitingCount ?? 0) === 0}
                 onClick={handleCallNext}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Play className="h-4 w-4" />
                 {callingNext ? 'Advancing...' : 'Call Next Token'}
               </button>
             </div>
+
+            {/* QR / Token Check-in Bar */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitCheckIn();
+              }}
+              className="mb-5 flex flex-col gap-3 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 sm:flex-row sm:items-center"
+            >
+              <div className="flex items-center gap-2 text-sm font-semibold text-blue-900">
+                <QrCode className="h-4 w-4 shrink-0 text-blue-600" />
+                <span>QR / Token Check-in</span>
+              </div>
+              <input
+                type="text"
+                value={checkInCode}
+                onChange={(e) => setCheckInCode(e.target.value)}
+                placeholder="Scan QR or enter QF:id:token / #token"
+                className="flex-1 rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  disabled={checkingIn || !checkInCode.trim()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {checkingIn ? 'Verifying...' : 'Check In'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScannerOpen(true)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
+                >
+                  <Camera className="h-4 w-4" />
+                  Scan Camera
+                </button>
+              </div>
+            </form>
 
             {queueList.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
@@ -403,7 +552,7 @@ export default function ProviderDashboard() {
                           )}
                         </td>
                         <td className="py-3.5 pr-4 text-slate-600">
-                          {item.slotStartTime?.slice(0, 5)} – {item.slotEndTime?.slice(0, 5)}
+                          {formatTimeRange(item.slotStartTime, item.slotEndTime)}
                         </td>
                         <td className="py-3.5 pr-4">
                           <StatusBadge status={item.status} />
@@ -461,7 +610,7 @@ export default function ProviderDashboard() {
           >
             <h2 className="text-lg font-bold text-slate-900">Auto-Generate Daily Slots</h2>
             <p className="text-xs text-slate-500">
-              Defaults to your profile hours ({centre.openTime?.slice(0, 5)}–{centre.closeTime?.slice(0, 5)}) and{' '}
+              Defaults to your profile hours ({formatTimeRange(centre.openTime, centre.closeTime)}) and{' '}
               {centre.avgServiceMinutes} min duration.
             </p>
 
@@ -551,7 +700,7 @@ export default function ProviderDashboard() {
 
             {slots.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
-                No slots generated for {slotDate} yet. Use the generator on the left.
+                No slots generated for {slotDate} yet. Use the slot generator to publish daily time slots.
               </p>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -562,7 +711,7 @@ export default function ProviderDashboard() {
                   >
                     <div>
                       <p className="text-sm font-bold text-slate-900">
-                        {slot.startTime?.slice(0, 5)} – {slot.endTime?.slice(0, 5)}
+                        {formatTimeRange(slot.startTime, slot.endTime)}
                       </p>
                       <div className="mt-1.5 flex items-center justify-between">
                         <StatusBadge status={slot.status} />
@@ -720,6 +869,47 @@ export default function ProviderDashboard() {
             </button>
           </div>
         </form>
+      )}
+
+      {/* Camera QR Scanner Modal */}
+      {scannerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+          onClick={() => setScannerOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setScannerOpen(false)}
+              className="absolute right-4 top-4 rounded-full p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Close scanner"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+              <QrCode className="h-5 w-5 text-blue-600" />
+              Scan Customer QR Pass
+            </h3>
+            <p className="mt-1 text-xs text-slate-500">
+              Point your camera at the customer&apos;s QR code to check them in as SERVING.
+            </p>
+            <div className="mt-4 overflow-hidden rounded-2xl bg-slate-900">
+              {scannerError ? (
+                <div className="p-6 text-center text-sm text-amber-200">{scannerError}</div>
+              ) : (
+                <video
+                  ref={videoRef}
+                  muted
+                  playsInline
+                  className="aspect-video w-full object-cover"
+                />
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

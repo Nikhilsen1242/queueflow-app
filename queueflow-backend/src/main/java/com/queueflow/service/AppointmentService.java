@@ -37,6 +37,7 @@ public class AppointmentService {
     private final ServiceCentreRepository serviceCentreRepository;
     private final UserRepository userRepository;
     private final SimpMessagingTemplate messagingTemplate;
+    private final EmailNotificationService emailNotificationService;
 
     /**
      * Books an appointment inside a @Transactional boundary using JPA Optimistic Locking (@Version)
@@ -109,6 +110,17 @@ public class AppointmentService {
         );
 
         broadcastQueueUpdate(centre.getId(), slot.getSlotDate());
+        emailNotificationService.sendBookingConfirmation(
+                customer.getEmail(),
+                customer.getFullName(),
+                centre.getName(),
+                centre.getAddress() + ", " + centre.getCity(),
+                slot.getSlotDate(),
+                slot.getStartTime(),
+                slot.getEndTime(),
+                saved.getTokenNumber(),
+                saved.getId()
+        );
         return toResponse(saved);
     }
 
@@ -157,6 +169,16 @@ public class AppointmentService {
         );
 
         broadcastQueueUpdate(appointment.getServiceCentre().getId(), appointment.getAppointmentDate());
+        emailNotificationService.sendBookingCancelled(
+                appointment.getCustomer().getEmail(),
+                appointment.getCustomer().getFullName(),
+                appointment.getServiceCentre().getName(),
+                appointment.getAppointmentDate(),
+                appointment.getTimeSlot().getStartTime(),
+                appointment.getTimeSlot().getEndTime(),
+                appointment.getTokenNumber(),
+                "by customer"
+        );
         return toResponse(saved);
     }
 
@@ -216,7 +238,65 @@ public class AppointmentService {
             );
         }
 
+        notifyTurnApproaching(centre.getId(), targetDate);
         return broadcastAndReturnOverview(centre, targetDate);
+    }
+
+    /**
+     * Verifies a QR code payload (QF:<appointmentId>:<tokenNumber>) or token code (#<token> / ID)
+     * and checks the customer in by marking the appointment as SERVING.
+     */
+    @Transactional
+    public AppointmentResponse checkInAppointment(Long providerUserId, String rawCode, LocalDate date) {
+        ServiceCentre centre = serviceCentreRepository.findByOwnerId(providerUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("Service centre profile not found."));
+
+        LocalDate targetDate = date != null ? date : LocalDate.now();
+        String code = rawCode == null ? "" : rawCode.trim();
+        if (code.isEmpty()) {
+            throw new BadRequestException("Token code or QR payload is required.");
+        }
+
+        Appointment appointment = resolveAppointmentForCheckIn(centre.getId(), targetDate, code);
+
+        if (appointment.getStatus() == AppointmentStatus.SERVING) {
+            return toResponse(appointment);
+        }
+
+        if (appointment.getStatus() != AppointmentStatus.BOOKED) {
+            throw new BadRequestException(
+                    "Only BOOKED appointments can be checked in (current status: " + appointment.getStatus() + ")."
+            );
+        }
+
+        // Keep single currently-serving token consistent with live queue overview
+        appointmentRepository
+                .findFirstByServiceCentreIdAndAppointmentDateAndStatusOrderByTokenNumberAsc(
+                        centre.getId(),
+                        appointment.getAppointmentDate(),
+                        AppointmentStatus.SERVING
+                )
+                .filter(existing -> !existing.getId().equals(appointment.getId()))
+                .ifPresent(existing -> {
+                    existing.setStatus(AppointmentStatus.COMPLETED);
+                    appointmentRepository.save(existing);
+                    log.info("[QueueFlow Queue] Auto-completed previous serving Token #{} on check-in at '{}'",
+                            existing.getTokenNumber(), centre.getName());
+                });
+
+        appointment.setStatus(AppointmentStatus.SERVING);
+        Appointment saved = appointmentRepository.save(appointment);
+
+        log.info(
+                "[QueueFlow Check-in] Token #{} (Appt #{}) checked in as SERVING at '{}'",
+                saved.getTokenNumber(),
+                saved.getId(),
+                centre.getName()
+        );
+
+        notifyTurnApproaching(centre.getId(), saved.getAppointmentDate());
+        broadcastQueueUpdate(centre.getId(), saved.getAppointmentDate());
+        return toResponse(saved);
     }
 
     @Transactional
@@ -283,6 +363,18 @@ public class AppointmentService {
                 centre.getName()
         );
         broadcastQueueUpdate(centre.getId(), saved.getAppointmentDate());
+        if (targetStatus == AppointmentStatus.CANCELLED) {
+            emailNotificationService.sendBookingCancelled(
+                    saved.getCustomer().getEmail(),
+                    saved.getCustomer().getFullName(),
+                    centre.getName(),
+                    saved.getAppointmentDate(),
+                    saved.getTimeSlot().getStartTime(),
+                    saved.getTimeSlot().getEndTime(),
+                    saved.getTokenNumber(),
+                    "by service centre"
+            );
+        }
         return toResponse(saved);
     }
 
@@ -293,6 +385,83 @@ public class AppointmentService {
 
         LocalDate targetDate = date != null ? date : LocalDate.now();
         return buildQueueOverview(centre, targetDate);
+    }
+
+    private Appointment resolveAppointmentForCheckIn(Long centreId, LocalDate targetDate, String code) {
+        String upper = code.toUpperCase();
+        if (upper.startsWith("QF:")) {
+            String[] parts = upper.split(":");
+            if (parts.length < 2) {
+                throw new BadRequestException("Invalid QR code format.");
+            }
+            Long apptId = parsePositiveLong(parts[1], "Invalid appointment ID in QR code.");
+            Appointment appt = appointmentRepository.findByIdWithDetails(apptId)
+                    .orElseThrow(() -> new ResourceNotFoundException("No appointment found for QR code."));
+            if (!appt.getServiceCentre().getId().equals(centreId)) {
+                throw new BadRequestException("This QR code does not belong to your service centre.");
+            }
+            if (parts.length >= 3 && !parts[2].isBlank()) {
+                int tokenNum = (int) parsePositiveLong(parts[2], "Invalid token number in QR code.");
+                if (!appt.getTokenNumber().equals(tokenNum)) {
+                    throw new BadRequestException("QR code token number does not match appointment.");
+                }
+            }
+            return appt;
+        }
+
+        if (code.startsWith("#")) {
+            int tokenNum = (int) parsePositiveLong(code.substring(1).trim(), "Invalid token number.");
+            return appointmentRepository.findByCentreAndDateAndTokenNumberWithDetails(centreId, targetDate, tokenNum)
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Token #" + tokenNum + " not found for " + targetDate + "."
+                    ));
+        }
+
+        long numeric = parsePositiveLong(code, "Enter a valid QR code (QF:id:token), #token, or appointment ID.");
+        Optional<Appointment> byId = appointmentRepository.findByIdWithDetails(numeric)
+                .filter(a -> a.getServiceCentre().getId().equals(centreId));
+        if (byId.isPresent()) {
+            return byId.get();
+        }
+        return appointmentRepository.findByCentreAndDateAndTokenNumberWithDetails(centreId, targetDate, (int) numeric)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "No appointment or Token #" + numeric + " found for " + targetDate + "."
+                ));
+    }
+
+    private long parsePositiveLong(String value, String errorMessage) {
+        try {
+            long parsed = Long.parseLong(value);
+            if (parsed <= 0) {
+                throw new BadRequestException(errorMessage);
+            }
+            return parsed;
+        } catch (NumberFormatException ex) {
+            throw new BadRequestException(errorMessage);
+        }
+    }
+
+    private void notifyTurnApproaching(Long centreId, LocalDate date) {
+        List<Appointment> waiting = appointmentRepository.findByCentreDateAndStatusWithCustomer(
+                centreId,
+                date,
+                AppointmentStatus.BOOKED
+        );
+        // waiting.get(0) is next (1 away), index 1 is 2 tokens away, index 2 is 3 tokens away
+        for (int idx : new int[]{1, 2}) {
+            if (idx < waiting.size()) {
+                Appointment upcoming = waiting.get(idx);
+                int tokensAway = idx + 1;
+                emailNotificationService.sendTurnApproaching(
+                        upcoming.getCustomer().getEmail(),
+                        upcoming.getCustomer().getFullName(),
+                        upcoming.getServiceCentre().getName(),
+                        upcoming.getAppointmentDate(),
+                        upcoming.getTokenNumber(),
+                        tokensAway
+                );
+            }
+        }
     }
 
     private void releaseSlotCapacity(TimeSlot slot) {

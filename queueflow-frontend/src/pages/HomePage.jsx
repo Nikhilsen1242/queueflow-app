@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Clock, MapPin, Radio, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, Radio, Search } from 'lucide-react';
 import centreService from '../services/centreService';
 import { extractErrorMessage } from '../services/api';
+import { formatAddress, formatTimeRange } from '../utils/formatters';
 import LoadingSpinner from '../components/LoadingSpinner';
 import Alert from '../components/Alert';
 
@@ -51,9 +52,8 @@ export default function HomePage() {
       {/* Hero Banner */}
       <section className="mb-8 rounded-3xl bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 p-6 text-white shadow-lg sm:p-10">
         <div className="max-w-3xl">
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur">
-            <Sparkles className="h-3.5 w-3.5" />
-            Real-Time Queue &amp; Appointment Booking
+          <div className="mb-3 inline-flex items-center rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur">
+            Live Queue &amp; Appointment Booking
           </div>
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
             Skip the waiting room. Track your queue live.
@@ -120,10 +120,23 @@ export default function HomePage() {
         <LoadingSpinner label="Loading approved clinics and service centres..." />
       ) : centres.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <p className="text-base font-semibold text-slate-800">No service centres found</p>
+          <p className="text-base font-semibold text-slate-800">No centres found</p>
           <p className="mt-1 text-sm text-slate-500">
-            Try clearing your filters, or register as a Provider and ask an Admin to approve your centre.
+            Try another city or category, or clear your current filters.
           </p>
+          {(selectedCategory || searchInput.trim()) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategory('');
+                setSearchInput('');
+                loadData('', '');
+              }}
+              className="mt-4 inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -151,14 +164,12 @@ export default function HomePage() {
                 <div className="mt-4 space-y-2 text-xs text-slate-500">
                   <div className="flex items-center gap-2">
                     <MapPin className="h-4 w-4 shrink-0 text-slate-400" />
-                    <span>
-                      {centre.address}, {centre.city}
-                    </span>
+                    <span>{formatAddress(centre.address, centre.city)}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Clock className="h-4 w-4 shrink-0 text-slate-400" />
                     <span>
-                      {centre.openTime?.slice(0, 5)} – {centre.closeTime?.slice(0, 5)} · ~{centre.avgServiceMinutes} min/token
+                      {formatTimeRange(centre.openTime, centre.closeTime)} · ~{centre.avgServiceMinutes} min/token
                     </span>
                   </div>
                 </div>

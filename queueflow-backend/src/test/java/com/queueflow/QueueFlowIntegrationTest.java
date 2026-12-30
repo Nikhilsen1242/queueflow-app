@@ -2,6 +2,7 @@ package com.queueflow;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.queueflow.dto.appointment.BookAppointmentRequest;
+import com.queueflow.dto.appointment.CheckInRequest;
 import com.queueflow.dto.auth.LoginRequest;
 import com.queueflow.dto.auth.RegisterRequest;
 import com.queueflow.dto.centre.GenerateSlotsRequest;
@@ -268,6 +269,107 @@ class QueueFlowIntegrationTest {
 
         assertThat(successes).isEqualTo(1);
         assertThat(appointmentRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void providerQrCheckIn_MarksBookedAppointmentAsServing() throws Exception {
+        // Register provider
+        RegisterRequest providerReg = new RegisterRequest(
+                "QR Test Clinic",
+                "qr-provider@clinic.test",
+                "Password123!",
+                "9876500001",
+                Role.PROVIDER
+        );
+        String providerToken = extractToken(
+                mockMvc.perform(post("/api/auth/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(providerReg)))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+        );
+
+        // Create & approve centre
+        ServiceCentreRequest centreReq = new ServiceCentreRequest(
+                "QR Care Centre",
+                "Healthcare",
+                "Walk-in & QR check-in",
+                "10 Park Street",
+                "Bengaluru",
+                "9876500002",
+                15,
+                LocalTime.of(9, 0),
+                LocalTime.of(12, 0)
+        );
+        MvcResult centreRes = mockMvc.perform(put("/api/provider/centre")
+                        .header("Authorization", "Bearer " + providerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(centreReq)))
+                .andExpect(status().isOk())
+                .andReturn();
+        Long centreId = objectMapper.readTree(centreRes.getResponse().getContentAsString()).get("id").asLong();
+
+        LoginRequest adminLogin = new LoginRequest("admin@queueflow.test", "TestAdminPassword123!");
+        String adminToken = extractToken(
+                mockMvc.perform(post("/api/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(adminLogin)))
+                        .andExpect(status().isOk())
+                        .andReturn()
+        );
+        mockMvc.perform(patch("/api/admin/providers/" + centreId + "/approve")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("approved", "true"))
+                .andExpect(status().isOk());
+
+        // Generate a slot for today
+        LocalDate today = LocalDate.now();
+        GenerateSlotsRequest genReq = new GenerateSlotsRequest(
+                today, LocalTime.of(9, 0), LocalTime.of(10, 0), 30, 2
+        );
+        MvcResult slotsRes = mockMvc.perform(post("/api/provider/slots/generate")
+                        .header("Authorization", "Bearer " + providerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(genReq)))
+                .andExpect(status().isOk())
+                .andReturn();
+        Long slotId = objectMapper.readTree(slotsRes.getResponse().getContentAsString()).get(0).get("id").asLong();
+
+        // Register customer & book appointment
+        RegisterRequest custReg = new RegisterRequest(
+                "QR Customer",
+                "qr-cust@test.com",
+                "Password123!",
+                "9876500003",
+                Role.CUSTOMER
+        );
+        String custToken = extractToken(
+                mockMvc.perform(post("/api/auth/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(custReg)))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+        );
+        MvcResult bookRes = mockMvc.perform(post("/api/appointments")
+                        .header("Authorization", "Bearer " + custToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new BookAppointmentRequest(slotId, "QR check-in test"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("BOOKED"))
+                .andReturn();
+        Long apptId = objectMapper.readTree(bookRes.getResponse().getContentAsString()).get("id").asLong();
+        int tokenNum = objectMapper.readTree(bookRes.getResponse().getContentAsString()).get("tokenNumber").asInt();
+
+        // Provider checks in using QR code payload QF:<id>:<token>
+        String qrPayload = "QF:" + apptId + ":" + tokenNum;
+        mockMvc.perform(post("/api/provider/queue/check-in")
+                        .header("Authorization", "Bearer " + providerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CheckInRequest(qrPayload))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(apptId))
+                .andExpect(jsonPath("$.tokenNumber").value(tokenNum))
+                .andExpect(jsonPath("$.status").value("SERVING"));
     }
 
     private String extractToken(MvcResult result) throws Exception {

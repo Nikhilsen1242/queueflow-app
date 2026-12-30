@@ -69,6 +69,45 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             AppointmentStatus status
     );
 
+    @Query("""
+            SELECT a FROM Appointment a
+            JOIN FETCH a.customer c
+            JOIN FETCH a.timeSlot ts
+            JOIN FETCH a.serviceCentre sc
+            WHERE a.serviceCentre.id = :centreId
+              AND a.appointmentDate = :date
+              AND a.tokenNumber = :tokenNumber
+            """)
+    Optional<Appointment> findByCentreAndDateAndTokenNumberWithDetails(
+            @Param("centreId") Long centreId,
+            @Param("date") LocalDate date,
+            @Param("tokenNumber") Integer tokenNumber
+    );
+
+    @Query("""
+            SELECT a FROM Appointment a
+            JOIN FETCH a.customer c
+            JOIN FETCH a.serviceCentre sc
+            WHERE a.serviceCentre.id = :centreId
+              AND a.appointmentDate = :date
+              AND a.status = :status
+            ORDER BY a.tokenNumber ASC
+            """)
+    List<Appointment> findByCentreDateAndStatusWithCustomer(
+            @Param("centreId") Long centreId,
+            @Param("date") LocalDate date,
+            @Param("status") AppointmentStatus status
+    );
+
+    @Query("""
+            SELECT a FROM Appointment a
+            JOIN FETCH a.customer c
+            JOIN FETCH a.serviceCentre sc
+            JOIN FETCH a.timeSlot ts
+            ORDER BY a.createdAt DESC
+            """)
+    List<Appointment> findAllWithDetailsOrderByCreatedAtDesc();
+
     long countByAppointmentDate(LocalDate date);
 
     long countByStatus(AppointmentStatus status);

@@ -2,9 +2,14 @@ package com.queueflow.service;
 
 import com.queueflow.dto.admin.AdminStatsResponse;
 import com.queueflow.dto.admin.ProviderAdminResponse;
+import com.queueflow.dto.admin.UserAdminResponse;
+import com.queueflow.dto.appointment.AppointmentResponse;
+import com.queueflow.entity.Appointment;
 import com.queueflow.entity.Appointment.AppointmentStatus;
 import com.queueflow.entity.Role;
 import com.queueflow.entity.ServiceCentre;
+import com.queueflow.entity.User;
+import com.queueflow.exception.BadRequestException;
 import com.queueflow.exception.ResourceNotFoundException;
 import com.queueflow.repository.AppointmentRepository;
 import com.queueflow.repository.ServiceCentreRepository;
@@ -55,6 +60,38 @@ public class AdminService {
     }
 
     @Transactional(readOnly = true)
+    public List<UserAdminResponse> getAllUsers() {
+        return userRepository.findByRoleInOrderByCreatedAtDesc(List.of(Role.CUSTOMER, Role.PROVIDER))
+                .stream()
+                .map(this::toUserAdminResponse)
+                .toList();
+    }
+
+    @Transactional
+    public UserAdminResponse updateUserActiveStatus(Long userId, boolean active, Long currentAdminId) {
+        if (userId.equals(currentAdminId) && !active) {
+            throw new BadRequestException("You cannot deactivate your own admin account.");
+        }
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User account not found."));
+        if (user.getRole() == Role.ADMIN && !active) {
+            throw new BadRequestException("Admin accounts cannot be soft-deleted here.");
+        }
+        user.setActive(active);
+        User saved = userRepository.save(user);
+        log.info("[QueueFlow Admin] User #{} ({}) active status set to {}", saved.getId(), saved.getEmail(), active);
+        return toUserAdminResponse(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AppointmentResponse> getAllAppointments() {
+        return appointmentRepository.findAllWithDetailsOrderByCreatedAtDesc()
+                .stream()
+                .map(this::toAppointmentResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public AdminStatsResponse getPlatformStats() {
         return AdminStatsResponse.builder()
                 .totalCustomers(userRepository.countByRole(Role.CUSTOMER))
@@ -65,6 +102,43 @@ public class AdminService {
                 .totalAppointments(appointmentRepository.count())
                 .todayAppointments(appointmentRepository.countByAppointmentDate(LocalDate.now()))
                 .completedAppointments(appointmentRepository.countByStatus(AppointmentStatus.COMPLETED))
+                .build();
+    }
+
+    private UserAdminResponse toUserAdminResponse(User user) {
+        return UserAdminResponse.builder()
+                .id(user.getId())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .phone(user.getPhone())
+                .role(user.getRole())
+                .active(user.isActive())
+                .createdAt(user.getCreatedAt())
+                .build();
+    }
+
+    private AppointmentResponse toAppointmentResponse(Appointment appointment) {
+        return AppointmentResponse.builder()
+                .id(appointment.getId())
+                .customerId(appointment.getCustomer().getId())
+                .customerName(appointment.getCustomer().getFullName())
+                .customerPhone(appointment.getCustomer().getPhone())
+                .serviceCentreId(appointment.getServiceCentre().getId())
+                .serviceCentreName(appointment.getServiceCentre().getName())
+                .serviceCentreCategory(appointment.getServiceCentre().getCategory())
+                .serviceCentreAddress(
+                        appointment.getServiceCentre().getAddress() + ", " + appointment.getServiceCentre().getCity()
+                )
+                .timeSlotId(appointment.getTimeSlot().getId())
+                .appointmentDate(appointment.getAppointmentDate())
+                .slotStartTime(appointment.getTimeSlot().getStartTime())
+                .slotEndTime(appointment.getTimeSlot().getEndTime())
+                .tokenNumber(appointment.getTokenNumber())
+                .status(appointment.getStatus())
+                .notes(appointment.getNotes())
+                .avgServiceMinutes(appointment.getServiceCentre().getAvgServiceMinutes())
+                .createdAt(appointment.getCreatedAt())
+                .updatedAt(appointment.getUpdatedAt())
                 .build();
     }
 

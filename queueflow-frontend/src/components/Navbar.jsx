@@ -2,11 +2,14 @@ import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Activity, LogOut, Menu, ShieldCheck, Stethoscope, User, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import NotificationBell from './NotificationBell';
+import ProfileModal from './ProfileModal';
 
 export default function Navbar() {
   const { isAuthenticated, user, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   const handleLogout = () => {
     logout();
@@ -15,20 +18,20 @@ export default function Navbar() {
   };
 
   const navLinkClass = ({ isActive }) =>
-    `rounded-lg px-3 py-2 text-sm font-medium transition ${
+    `whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition lg:px-3 ${
       isActive ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
     }`;
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-        <Link to="/" className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+        <Link to="/" className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
             <Activity className="h-5 w-5" />
           </div>
           <div>
             <span className="text-lg font-bold tracking-tight text-slate-900">QueueFlow</span>
-            <span className="hidden text-xs text-slate-500 sm:block">Live Queue &amp; Appointments</span>
+            <span className="hidden text-xs text-slate-500 xl:block">Live Queue &amp; Appointments</span>
           </div>
         </Link>
 
@@ -58,26 +61,32 @@ export default function Navbar() {
         </nav>
 
         {/* Right Actions */}
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden shrink-0 items-center gap-2 md:flex lg:gap-2.5">
           {isAuthenticated ? (
             <>
-              <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
+              <NotificationBell />
+              <button
+                type="button"
+                onClick={() => setProfileOpen(true)}
+                title="Open profile settings"
+                className="flex items-center gap-2 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs transition hover:border-blue-300 hover:bg-blue-50"
+              >
                 {user.role === 'ADMIN' ? (
-                  <ShieldCheck className="h-4 w-4 text-purple-600" />
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-purple-600" />
                 ) : user.role === 'PROVIDER' ? (
-                  <Stethoscope className="h-4 w-4 text-emerald-600" />
+                  <Stethoscope className="h-4 w-4 shrink-0 text-emerald-600" />
                 ) : (
-                  <User className="h-4 w-4 text-blue-600" />
+                  <User className="h-4 w-4 shrink-0 text-blue-600" />
                 )}
-                <span className="font-semibold text-slate-800">{user.fullName}</span>
+                <span className="max-w-[140px] truncate font-semibold text-slate-800">{user.fullName}</span>
                 <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 ring-1 ring-slate-200">
                   {user.role}
                 </span>
-              </div>
+              </button>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
               >
                 <LogOut className="h-4 w-4" />
                 Logout
@@ -87,13 +96,13 @@ export default function Navbar() {
             <>
               <Link
                 to="/login"
-                className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
               >
                 Sign In
               </Link>
               <Link
                 to="/register"
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+                className="whitespace-nowrap rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
               >
                 Get Started
               </Link>
@@ -101,15 +110,18 @@ export default function Navbar() {
           )}
         </div>
 
-        {/* Mobile menu button */}
-        <button
-          type="button"
-          onClick={() => setMobileOpen((prev) => !prev)}
-          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"
-          aria-label="Toggle navigation"
-        >
-          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+        {/* Mobile Actions */}
+        <div className="flex items-center gap-2 md:hidden">
+          {isAuthenticated && <NotificationBell />}
+          <button
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+            aria-label="Toggle navigation"
+          >
+            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
       </div>
 
       {/* Mobile Nav */}
@@ -141,10 +153,17 @@ export default function Navbar() {
             <div className="mt-2 border-t border-slate-100 pt-2">
               {isAuthenticated ? (
                 <div className="flex items-center justify-between">
-                  <div className="text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      setProfileOpen(true);
+                    }}
+                    className="rounded-lg px-2 py-1 text-left text-xs transition hover:bg-slate-100"
+                  >
                     <p className="font-semibold text-slate-800">{user.fullName}</p>
-                    <p className="text-slate-500">{user.role}</p>
-                  </div>
+                    <p className="text-slate-500">{user.role} · Profile Settings</p>
+                  </button>
                   <button
                     type="button"
                     onClick={handleLogout}
@@ -176,6 +195,7 @@ export default function Navbar() {
           </div>
         </div>
       )}
+      <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
     </header>
   );
 }

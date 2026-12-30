@@ -1,9 +1,12 @@
 package com.queueflow.controller;
 
 import com.queueflow.dto.auth.AuthResponse;
+import com.queueflow.dto.auth.ChangePasswordRequest;
 import com.queueflow.dto.auth.LoginRequest;
 import com.queueflow.dto.auth.RegisterRequest;
+import com.queueflow.dto.auth.UpdateProfileRequest;
 import com.queueflow.dto.auth.UserSummaryDto;
+import java.util.Map;
 import com.queueflow.security.UserPrincipal;
 import com.queueflow.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -41,5 +44,26 @@ public class AuthController {
     @Operation(summary = "Get currently authenticated user details")
     public ResponseEntity<UserSummaryDto> getCurrentUser(@AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity.ok(authService.getCurrentUser(principal.getId()));
+    }
+
+    @PutMapping("/me")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Update authenticated user's name and phone")
+    public ResponseEntity<UserSummaryDto> updateProfile(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody UpdateProfileRequest request
+    ) {
+        return ResponseEntity.ok(authService.updateProfile(principal.getId(), request));
+    }
+
+    @PatchMapping("/me/password")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Change authenticated user's password")
+    public ResponseEntity<Map<String, String>> changePassword(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody ChangePasswordRequest request
+    ) {
+        authService.changePassword(principal.getId(), request);
+        return ResponseEntity.ok(Map.of("message", "Password updated successfully."));
     }
 }

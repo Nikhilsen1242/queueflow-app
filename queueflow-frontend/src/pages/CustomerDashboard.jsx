@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, Clock, MapPin, Radio, Search, Ticket, XCircle } from 'lucide-react';
+import { Calendar, Clock, MapPin, QrCode, Radio, Search, Ticket, X, XCircle } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import appointmentService from '../services/appointmentService';
 import { extractErrorMessage } from '../services/api';
+import { formatAddress, formatTimeRange } from '../utils/formatters';
 import { useToast } from '../context/ToastContext';
 import LoadingSpinner from '../components/LoadingSpinner';
 import Alert from '../components/Alert';
@@ -14,7 +16,10 @@ export default function CustomerDashboard() {
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState(null);
+  const [qrAppointment, setQrAppointment] = useState(null);
   const [error, setError] = useState('');
+
+  const getCheckInCode = (appt) => `QF:${appt.id}:${appt.tokenNumber}`;
 
   const loadAppointments = useCallback(async () => {
     setLoading(true);
@@ -134,11 +139,11 @@ export default function CustomerDashboard() {
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3.5 w-3.5" />
-                      {appt.slotStartTime?.slice(0, 5)} – {appt.slotEndTime?.slice(0, 5)}
+                      {formatTimeRange(appt.slotStartTime, appt.slotEndTime)}
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <MapPin className="h-3.5 w-3.5" />
-                      {appt.serviceCentreAddress}
+                      {formatAddress(appt.serviceCentreAddress)}
                     </span>
                   </div>
                   {appt.notes && <p className="mt-2 text-xs italic text-slate-500">Note: {appt.notes}</p>}
@@ -147,13 +152,30 @@ export default function CustomerDashboard() {
 
               <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                 {(appt.status === 'BOOKED' || appt.status === 'SERVING') && (
-                  <Link
-                    to={`/queue/appointment/${appt.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700"
-                  >
-                    <Radio className="h-3.5 w-3.5" />
-                    Track Live Queue
-                  </Link>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setQrAppointment(appt)}
+                      title="Show QR Code for counter check-in"
+                      className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                    >
+                      <span className="rounded bg-white p-0.5 shadow-sm">
+                        <QRCodeSVG value={getCheckInCode(appt)} size={28} level="M" />
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <QrCode className="h-3.5 w-3.5" />
+                        QR Pass
+                      </span>
+                    </button>
+
+                    <Link
+                      to={`/queue/appointment/${appt.id}`}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+                    >
+                      <Radio className="h-3.5 w-3.5" />
+                      Track Live Queue
+                    </Link>
+                  </>
                 )}
 
                 {appt.status === 'BOOKED' && (
@@ -170,6 +192,57 @@ export default function CustomerDashboard() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* QR Check-in Pass Modal */}
+      {qrAppointment && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+          onClick={() => setQrAppointment(null)}
+        >
+          <div
+            className="relative w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setQrAppointment(null)}
+              className="absolute right-4 top-4 rounded-full p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Close QR modal"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <span className="inline-block rounded-full bg-blue-50 px-3 py-1 text-xs font-bold uppercase text-blue-700">
+              Token #{qrAppointment.tokenNumber}
+            </span>
+            <h3 className="mt-2 text-lg font-bold text-slate-900">{qrAppointment.serviceCentreName}</h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {qrAppointment.appointmentDate} · {formatTimeRange(qrAppointment.slotStartTime, qrAppointment.slotEndTime)}
+            </p>
+
+            <div className="mx-auto my-5 inline-flex rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <QRCodeSVG
+                value={getCheckInCode(qrAppointment)}
+                size={200}
+                level="H"
+                includeMargin
+              />
+            </div>
+
+            <div className="rounded-xl bg-slate-50 px-4 py-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Check-in Code
+              </p>
+              <p className="font-mono text-sm font-bold text-slate-800">
+                {getCheckInCode(qrAppointment)}
+              </p>
+            </div>
+            <p className="mt-3 text-xs text-slate-500">
+              Show this QR code at the reception counter to check in and start your turn.
+            </p>
+          </div>
         </div>
       )}
     </div>
