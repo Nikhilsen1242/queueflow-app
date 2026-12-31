@@ -38,7 +38,6 @@ export default function ProviderDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Profile Form State
   const [profileForm, setProfileForm] = useState({
     name: '',
     category: 'Healthcare',
@@ -52,7 +51,6 @@ export default function ProviderDashboard() {
   });
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Slots State
   const [slotDate, setSlotDate] = useState(todayIso());
   const [slotGenForm, setSlotGenForm] = useState({
     slotDate: todayIso(),
@@ -64,7 +62,6 @@ export default function ProviderDashboard() {
   const [slots, setSlots] = useState([]);
   const [generatingSlots, setGeneratingSlots] = useState(false);
 
-  // Queue State
   const [queueDate, setQueueDate] = useState(todayIso());
   const [queueList, setQueueList] = useState([]);
   const [queueOverview, setQueueOverview] = useState(null);
@@ -338,7 +335,6 @@ export default function ProviderDashboard() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      {/* Header */}
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -384,7 +380,6 @@ export default function ProviderDashboard() {
 
       <Alert type="error" message={error} onClose={() => setError('')} className="mb-5" />
 
-      {/* Tabs */}
       <div className="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         <button
           type="button"
@@ -428,7 +423,6 @@ export default function ProviderDashboard() {
         </button>
       </div>
 
-      {/* TAB 1: LIVE QUEUE MANAGER */}
       {activeTab === 'queue' && centre && (
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-4">
@@ -485,7 +479,6 @@ export default function ProviderDashboard() {
               </button>
             </div>
 
-            {/* QR / Token Check-in Bar */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -601,7 +594,6 @@ export default function ProviderDashboard() {
         </div>
       )}
 
-      {/* TAB 2: DAILY TIME SLOTS */}
       {activeTab === 'slots' && centre && (
         <div className="grid gap-6 lg:grid-cols-3">
           <form
@@ -737,7 +729,6 @@ export default function ProviderDashboard() {
         </div>
       )}
 
-      {/* TAB 3: SERVICE CENTRE PROFILE */}
       {activeTab === 'profile' && (
         <form
           onSubmit={handleSaveProfile}
@@ -871,7 +862,6 @@ export default function ProviderDashboard() {
         </form>
       )}
 
-      {/* Camera QR Scanner Modal */}
       {scannerOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"

@@ -100,7 +100,6 @@ export default function LiveQueueTrackerPage() {
     );
   }
 
-  // Compute tokens ahead & estimated wait time dynamically
   const myToken = appointment?.tokenNumber;
   const isMyTurn = myToken && queue.currentlyServingToken === myToken;
   const waitingAhead = myToken
@@ -157,7 +156,6 @@ export default function LiveQueueTrackerPage() {
           </div>
         )}
 
-        {/* Primary Live Metrics */}
         <div className={`mt-6 grid gap-4 ${appointment ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
           <div className="rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 p-6 text-white shadow-sm">
             <p className="text-xs font-semibold uppercase tracking-wider text-blue-100">Currently Serving Token</p>
@@ -211,7 +209,6 @@ export default function LiveQueueTrackerPage() {
           </div>
         </div>
 
-        {/* Waiting Queue Strip */}
         <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-bold text-slate-800">

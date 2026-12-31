@@ -153,7 +153,6 @@ export default function AdminDashboard() {
 
       <Alert type="error" message={error} onClose={() => setError('')} className="mb-6" />
 
-      {/* Stats Grid */}
       {stats && (
         <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -208,7 +207,6 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* Admin Tabs */}
       <div className="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         <button
           type="button"
@@ -250,7 +248,6 @@ export default function AdminDashboard() {
         </button>
       </div>
 
-      {/* TAB 1: CENTRES */}
       {activeTab === 'centres' && (
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="mb-5 flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
@@ -373,7 +370,6 @@ export default function AdminDashboard() {
       </div>
       )}
 
-      {/* TAB 2: USERS */}
       {activeTab === 'users' && (
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="mb-5">
@@ -450,7 +446,6 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* TAB 3: APPOINTMENTS */}
       {activeTab === 'appointments' && (
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="mb-5">

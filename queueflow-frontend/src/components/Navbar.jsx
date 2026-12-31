@@ -35,7 +35,6 @@ export default function Navbar() {
           </div>
         </Link>
 
-        {/* Desktop Nav */}
         <nav className="hidden items-center gap-1 md:flex">
           <NavLink to="/" end className={navLinkClass}>
             Explore Centres
@@ -60,7 +59,6 @@ export default function Navbar() {
           )}
         </nav>
 
-        {/* Right Actions */}
         <div className="hidden shrink-0 items-center gap-2 md:flex lg:gap-2.5">
           {isAuthenticated ? (
             <>
@@ -110,7 +108,6 @@ export default function Navbar() {
           )}
         </div>
 
-        {/* Mobile Actions */}
         <div className="flex items-center gap-2 md:hidden">
           {isAuthenticated && <NotificationBell />}
           <button
@@ -124,7 +121,6 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Mobile Nav */}
       {mobileOpen && (
         <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
           <div className="flex flex-col gap-1">

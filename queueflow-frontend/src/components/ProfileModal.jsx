@@ -108,7 +108,6 @@ export default function ProfileModal({ open, onClose }) {
         className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Fixed Header */}
         <div className="flex shrink-0 items-start justify-between border-b border-slate-100 px-6 py-4">
           <div>
             <h2 className="text-xl font-bold text-slate-900">Profile Settings</h2>
@@ -126,12 +125,10 @@ export default function ProfileModal({ open, onClose }) {
           </button>
         </div>
 
-        {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto px-6 py-5">
           <Alert type="error" message={error} onClose={() => setError('')} className="mb-4" />
           <Alert type="success" message={successMsg} onClose={() => setSuccessMsg('')} className="mb-4" />
 
-        {/* Profile Form */}
         <form onSubmit={handleSaveProfile} className="space-y-4 rounded-2xl border border-slate-200 p-4">
           <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800">
             <User className="h-4 w-4 text-blue-600" />
@@ -179,7 +176,6 @@ export default function ProfileModal({ open, onClose }) {
           </div>
         </form>
 
-        {/* Password Form */}
         <form onSubmit={handleChangePassword} className="mt-4 space-y-4 rounded-2xl border border-slate-200 p-4">
           <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800">
             <KeyRound className="h-4 w-4 text-slate-600" />

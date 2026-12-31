@@ -49,7 +49,6 @@ export default function HomePage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      {/* Hero Banner */}
       <section className="mb-8 rounded-3xl bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 p-6 text-white shadow-lg sm:p-10">
         <div className="max-w-3xl">
           <div className="mb-3 inline-flex items-center rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur">
@@ -83,7 +82,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Category Filter Pills */}
       {categories.length > 0 && (
         <div className="mb-6 flex flex-wrap items-center gap-2">
           <button

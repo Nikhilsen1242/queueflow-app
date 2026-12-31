@@ -138,7 +138,6 @@ export default function CentreDetailPage() {
       <Alert type="error" message={error} onClose={() => setError('')} className="mb-6" />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Left: Centre Info + Live Queue Snapshot */}
         <div className="space-y-6 lg:col-span-1">
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
@@ -207,7 +206,6 @@ export default function CentreDetailPage() {
           </div>
         </div>
 
-        {/* Right: Slot Selection & Booking */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
           <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
             <div>

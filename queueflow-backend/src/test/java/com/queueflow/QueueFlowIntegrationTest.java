@@ -76,7 +76,6 @@ class QueueFlowIntegrationTest {
 
     @Test
     void endToEndFlow_RegisterApproveGenerateSlotsBookAndManageQueue() throws Exception {
-        // 1. Register Provider
         RegisterRequest providerReg = new RegisterRequest(
                 "Dr. Alice Clinic",
                 "alice@clinic.test",
@@ -92,7 +91,6 @@ class QueueFlowIntegrationTest {
                         .andReturn()
         );
 
-        // 2. Provider creates clinic profile
         ServiceCentreRequest centreReq = new ServiceCentreRequest(
                 "City Care Clinic",
                 "Healthcare",
@@ -113,7 +111,6 @@ class QueueFlowIntegrationTest {
                 .andReturn();
         Long centreId = objectMapper.readTree(centreResult.getResponse().getContentAsString()).get("id").asLong();
 
-        // 3. Admin logs in and approves clinic
         LoginRequest adminLogin = new LoginRequest("admin@queueflow.test", "TestAdminPassword123!");
         String adminToken = extractToken(
                 mockMvc.perform(post("/api/auth/login")
@@ -129,7 +126,6 @@ class QueueFlowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.approved").value(true));
 
-        // 4. Provider generates today's slots
         GenerateSlotsRequest genReq = new GenerateSlotsRequest(
                 LocalDate.now(),
                 LocalTime.of(9, 0),
@@ -146,7 +142,6 @@ class QueueFlowIntegrationTest {
                 .andReturn();
         Long firstSlotId = objectMapper.readTree(slotsResult.getResponse().getContentAsString()).get(0).get("id").asLong();
 
-        // 5. Customer registers and books first slot
         RegisterRequest custReg = new RegisterRequest(
                 "Bob Patient",
                 "bob@patient.test",
@@ -176,13 +171,11 @@ class QueueFlowIntegrationTest {
                 .andExpect(jsonPath("$.tokenNumber").value(1))
                 .andExpect(jsonPath("$.status").value("BOOKED"));
 
-        // 6. Provider calls next token -> Token #1 becomes SERVING
         mockMvc.perform(post("/api/provider/queue/next")
                         .header("Authorization", "Bearer " + providerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentlyServingToken").value(1));
 
-        // 7. Provider calls next token again -> Token #1 completes
         mockMvc.perform(post("/api/provider/queue/next")
                         .header("Authorization", "Bearer " + providerToken))
                 .andExpect(status().isOk())
@@ -273,7 +266,6 @@ class QueueFlowIntegrationTest {
 
     @Test
     void providerQrCheckIn_MarksBookedAppointmentAsServing() throws Exception {
-        // Register provider
         RegisterRequest providerReg = new RegisterRequest(
                 "QR Test Clinic",
                 "qr-provider@clinic.test",
@@ -289,7 +281,6 @@ class QueueFlowIntegrationTest {
                         .andReturn()
         );
 
-        // Create & approve centre
         ServiceCentreRequest centreReq = new ServiceCentreRequest(
                 "QR Care Centre",
                 "Healthcare",
@@ -322,7 +313,6 @@ class QueueFlowIntegrationTest {
                         .param("approved", "true"))
                 .andExpect(status().isOk());
 
-        // Generate a slot for today
         LocalDate today = LocalDate.now();
         GenerateSlotsRequest genReq = new GenerateSlotsRequest(
                 today, LocalTime.of(9, 0), LocalTime.of(10, 0), 30, 2
@@ -335,7 +325,6 @@ class QueueFlowIntegrationTest {
                 .andReturn();
         Long slotId = objectMapper.readTree(slotsRes.getResponse().getContentAsString()).get(0).get("id").asLong();
 
-        // Register customer & book appointment
         RegisterRequest custReg = new RegisterRequest(
                 "QR Customer",
                 "qr-cust@test.com",
@@ -360,7 +349,6 @@ class QueueFlowIntegrationTest {
         Long apptId = objectMapper.readTree(bookRes.getResponse().getContentAsString()).get("id").asLong();
         int tokenNum = objectMapper.readTree(bookRes.getResponse().getContentAsString()).get("tokenNumber").asInt();
 
-        // Provider checks in using QR code payload QF:<id>:<token>
         String qrPayload = "QF:" + apptId + ":" + tokenNum;
         mockMvc.perform(post("/api/provider/queue/check-in")
                         .header("Authorization", "Bearer " + providerToken)
